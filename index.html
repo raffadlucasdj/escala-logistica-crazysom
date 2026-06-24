@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Escala Semanal</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="print-header" id="printHeader">ESCALA SEMANAL — EQUIPE &amp; EVENTOS</div>
+
+<!-- Banner somente leitura -->
+<div class="view-banner">🔒 MODO SOMENTE LEITURA — ative a edição com a senha</div>
+
+<!-- Modal senha -->
+<div class="modal-overlay" id="modalSenha">
+  <div class="modal">
+    <h3>🔐 Ativar edição</h3>
+    <p>Digite a senha para liberar os campos de edição.</p>
+    <input type="password" id="senhaInput" placeholder="Senha" onkeydown="if(event.key==='Enter') confirmarSenha()">
+    <div class="modal-error" id="senhaErro"></div>
+    <div class="modal-actions">
+      <button onclick="fecharModalSenha()">Cancelar</button>
+      <button class="btn-primary" onclick="confirmarSenha()">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Topbar de bloqueio -->
+<div class="lock-bar">
+  <div class="lock-bar-left">
+    <div class="toggle-wrap" onclick="onToggleClick()" style="cursor:pointer">
+      <div class="toggle">
+        <input type="checkbox" id="toggleEdit" style="display:none">
+        <div class="toggle-slider"></div>
+      </div>
+      <span id="toggleLabel">Edição</span>
+    </div>
+    <div class="lock-status locked" id="lockStatus">🔒 Bloqueado</div>
+  </div>
+  <div class="lock-hint">Clique no toggle e insira a senha para editar</div>
+</div>
+
+<header>
+  <div class="logo">
+    ESCALA SEMANAL
+    <span>EQUIPE &amp; EVENTOS</span>
+  </div>
+  <div class="header-controls">
+    <div class="week-nav">
+      <button onclick="changeWeek(-1)">◀</button>
+      <div class="week-label" id="weekLabel">—</div>
+      <button onclick="changeWeek(1)">▶</button>
+    </div>
+    <div class="week-select-wrap">
+      <label>Ir para:</label>
+      <select id="weekSelect" onchange="irParaSemana(this.value)">
+        <option value="">— semanas —</option>
+      </select>
+    </div>
+    <button onclick="addDay()" class="btn-primary edit-only">+ Dia</button>
+    <button id="btnSalvar" onclick="saveData()" class="edit-only">💾 Salvar arquivo</button>
+    <button id="btnTheme" class="btn-theme" onclick="toggleTheme()" title="Alternar modo claro/escuro">🌙 Modo claro</button>
+    <button id="btnPDF" class="btn-pdf" onclick="exportPDF()">📄 Baixar PDF</button>
+    <button id="btnPrint" onclick="imprimirEscala()">🖨️ Imprimir</button>
+    <button id="btnBackup" class="btn-backup edit-only" onclick="backupJSON()">🗂️ Baixar JSON</button>
+    <button class="btn-restore edit-only" onclick="document.getElementById('jsonFileInput').click()" title="Carregar backup JSON">📂 Restaurar JSON</button>
+    <input type="file" id="jsonFileInput" accept=".json" style="display:none" onchange="restaurarJSON(this)">
+    <button id="btnNuvem" class="btn-nuvem edit-only" onclick="salvarNaNuvem()">☁️ Salvar na nuvem</button>
+    <button id="btnExcel" class="btn-excel" onclick="exportarExcel()">📊 Baixar Excel</button>
+    <button id="btnAnalise" class="btn-primary" onclick="abrirAnalise()">📈 Análise</button>
+    <button id="btnMes" onclick="abrirMes()">📅 Visão mensal</button>
+    <button id="btnAutoBackup" class="btn-backup" onclick="abrirBackupsAutomaticos()">🕒 Auto backups</button>
+    <div class="sync-status" id="syncStatus"><span class="sync-dot" id="syncDot"></span><span id="syncTexto">Aguardando Firebase...</span></div>
+  </div>
+</header>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#5a4a00"></div> Montagem</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#0d3060"></div> Operação</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#1a4a2a"></div> Desmontagem</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#6a1a1a"></div> Tipo personalizado</div>
+  <span class="edit-only" style="margin-left:10px;font-size:0.72rem;color:#555">⠿ arraste os cards para reordenar ou mover entre dias</span>
+</div>
+
+<div class="tools-panel">
+  <span class="tool-label">Busca</span>
+  <input type="text" id="globalSearch" placeholder="🔍 Buscar cliente, local, observação..." oninput="onSearchInput(this.value)">
+  <select id="memberFilter" onchange="onMemberFilter(this.value)">
+    <option value="">Todos os membros</option>
+  </select>
+  <select id="clienteFilter" onchange="onClienteFilter(this.value)"><option value="">Todos os clientes</option></select>
+  <select id="veiculoFilter" onchange="onVeiculoFilter(this.value)"><option value="">Todos os veículos</option></select>
+  <button onclick="buscarGlobal()">Localizar em todas as semanas</button>
+  <button onclick="limparFiltros()">Limpar filtros</button>
+  <button class="btn-warning" onclick="verificarConflitosSemana()">⚠️ Verificar conflitos</button>
+  <button onclick="ocultarTodosDias()">Ocultar dias</button>
+  <button onclick="mostrarTodosDias()">Mostrar dias</button>
+  <button class="btn-warning edit-only" onclick="undoLast()">↶ Desfazer</button>
+  <button class="btn-primary edit-only" onclick="cloneWeek()">📋 Clonar semana</button>
+  <button class="edit-only" onclick="editarCadastros()">⚙️ Equipe/veículos</button>
+  <span class="search-results" id="searchResults"></span>
+</div>
+
+<br>
+<div class="days-grid" id="daysGrid"></div>
+
+<section class="analise-page" id="analisePage">
+  <div class="analise-header">
+    <div>
+      <div class="analise-title">ANÁLISE DE DADOS</div>
+      <div class="analise-subtitle" id="analisePeriodoLabel">Selecione um período para calcular os indicadores.</div>
+    </div>
+    <div class="analise-controls">
+      <div class="field-mini">
+        <label>Período</label>
+        <select id="analisePeriodo" onchange="onAnalisePeriodoChange()">
+          <option value="dia">Dia</option>
+          <option value="semana" selected>Semana atual</option>
+          <option value="mes">Mês</option>
+          <option value="ano">Ano</option>
+          <option value="tudo">Tudo</option>
+          <option value="personalizado">Personalizado</option>
+        </select>
+      </div>
+      <div class="field-mini" id="analiseRefWrap">
+        <label>Data de referência</label>
+        <input type="date" id="analiseDataRef" onchange="renderAnalise()">
+      </div>
+      <div class="field-mini" id="analiseInicioWrap" style="display:none">
+        <label>Início</label>
+        <input type="date" id="analiseInicio" onchange="renderAnalise()">
+      </div>
+      <div class="field-mini" id="analiseFimWrap" style="display:none">
+        <label>Fim</label>
+        <input type="date" id="analiseFim" onchange="renderAnalise()">
+      </div>
+      <button onclick="renderAnalise()">Atualizar</button>
+      <button onclick="fecharAnalise()">Voltar para escala</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid" id="analiseKpis"></div>
+  <div class="analise-grid">
+    <div class="analise-card">
+      <h3>Operações por membro da equipe</h3>
+      <div class="table-wrap" id="analiseMembros"></div>
+    </div>
+    <div class="analise-card">
+      <h3>Ranking de operações por cliente</h3>
+      <div class="table-wrap" id="analiseClientes"></div>
+    </div>
+    <div class="analise-card"><h3>Uso por veículo</h3><div class="table-wrap" id="analiseVeiculos"></div></div>
+    <div class="analise-card"><h3>Dias mais movimentados</h3><div class="table-wrap" id="analiseDias"></div></div>
+  </div>
+</section>
+
+
+<section class="monthly-page" id="monthlyPage">
+  <div class="monthly-header">
+    <div>
+      <div class="monthly-title">VISÃO MENSAL</div>
+      <div class="monthly-subtitle" id="monthlySubtitle">Resumo dos eventos por dia.</div>
+    </div>
+    <div class="monthly-controls">
+      <button onclick="changeMonth(-1)">◀ Mês anterior</button>
+      <div class="monthly-label" id="monthlyLabel">—</div>
+      <button onclick="changeMonth(1)">Próximo mês ▶</button>
+      <button onclick="fecharMes()">Voltar para escala</button>
+    </div>
+  </div>
+  <div class="monthly-weekdays">
+    <div>DOM</div><div>SEG</div><div>TER</div><div>QUA</div><div>QUI</div><div>SEX</div><div>SÁB</div>
+  </div>
+  <div class="monthly-grid" id="monthlyGrid"></div>
+</section>
+
+<div class="modal-overlay" id="modalAutoBackups">
+  <div class="modal backup-modal">
+    <h3>🕒 Backups automáticos</h3>
+    <p>Snapshots salvos automaticamente neste navegador a cada 3 minutos. Use para baixar ou restaurar uma versão anterior.</p>
+    <div class="backup-list" id="autoBackupList"></div>
+    <div class="modal-actions">
+      <button onclick="criarBackupAutomatico(true)">Criar backup agora</button>
+      <button onclick="fecharBackupsAutomaticos()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div class="export-bar edit-only">
+  <button onclick="clearWeek()" class="btn-danger">🗑️ Limpar semana</button>
+  <button onclick="newWeekTemplate()" class="btn-primary">📋 Nova semana Seg–Dom</button>
+</div>
+
+<script src="js/app.js"></script>
+
+<!-- Firebase via módulos ES — mais confiável em arquivos locais -->
+<script type="module" src="js/firebase.js"></script>
+</body>
+</html>
